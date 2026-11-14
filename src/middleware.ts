@@ -19,7 +19,10 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/api/auth/logout") ||
     pathname.startsWith("/api/auth/reset-password") ||
     pathname === "/api/health" ||
+    pathname === "/api/track" ||
     pathname === "/login" ||
+    pathname === "/track" ||
+    pathname.startsWith("/track/") ||
     pathname.includes(".")
   ) {
     return applySecurityHeaders(NextResponse.next());

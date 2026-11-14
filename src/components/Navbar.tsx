@@ -27,7 +27,7 @@ export default function Navbar() {
   } = useAuth();
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname === "/track" || pathname.startsWith("/track/")) {
     return null;
   }
 

@@ -488,8 +488,11 @@ export default function JobDetailPage() {
   }
 
   const cleanPhone = job.customer.phone.replace(/[^0-9]/g, "");
+  const phonePin = cleanPhone.length >= 4 ? cleanPhone.slice(-4) : cleanPhone;
+  const trackUrl = `https://service.xatticagaming.win/track?jobNo=${job.jobNo}&phone=${phonePin}`;
+  const statusFormatted = job.status.replace(/_/g, " ");
   const whatsappUrl = `https://wa.me/91${cleanPhone.slice(-10)}?text=${encodeURIComponent(
-    `Hello ${job.customer.name},\nThis is an update regarding your service order ${job.jobNo} (${job.brand} ${job.modelNumber}) at Xattica ${job.originBranch.name}.\nCurrent Status: ${job.status}.\nFor queries contact ${job.originBranch.phone}.`
+    `Hello ${job.customer.name},\nThis is an update regarding your service order ${job.jobNo} (${job.brand} ${job.modelNumber}) at Xattica ${job.originBranch.name}.\nCurrent Status: ${statusFormatted}.\nTrack Live Status: ${trackUrl}\nFor queries contact ${job.originBranch.phone}.`
   )}`;
 
   const isClosed = Boolean(job.closedAt);

@@ -72,7 +72,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [initAuth]);
 
   useEffect(() => {
-    if (!isLoading && !currentUser && pathname !== "/login") {
+    const isPublicPage =
+      pathname === "/login" ||
+      pathname === "/track" ||
+      pathname.startsWith("/track/");
+    if (!isLoading && !currentUser && !isPublicPage) {
       router.replace("/login");
     }
   }, [isLoading, currentUser, pathname, router]);

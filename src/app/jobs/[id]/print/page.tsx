@@ -261,6 +261,25 @@ export default function PrintJobsheetPage() {
           </div>
         )}
 
+        <div className="border border-black p-2.5 bg-zinc-50 flex items-center justify-between text-xs">
+          <div>
+            <span className="font-bold block uppercase tracking-wider text-[11px]">
+              Live Online Service Tracking
+            </span>
+            <span className="text-[10px] text-zinc-600 block">
+              Track real-time workshop bench diagnostics & completion status online:
+            </span>
+            <span className="font-mono font-bold block text-[11px] text-black">
+              https://service.xatticagaming.win/track
+            </span>
+          </div>
+          <div className="text-right text-[10px]">
+            <span className="text-zinc-500 block">Use Credentials</span>
+            <span className="font-bold block font-mono">Job: {job.jobNo}</span>
+            <span className="font-bold block font-mono">Phone: {job.customer.phone}</span>
+          </div>
+        </div>
+
         <div className="border-2 border-black p-3 text-[10px] space-y-1.5 leading-tight">
           <span className="font-bold uppercase tracking-wider block text-xs underline">
             Terms & Conditions of Service

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { Lock, User, AlertCircle, ArrowRight, KeyRound, CheckCircle, ShieldCheck } from "lucide-react";
 
 export default function LoginPage() {
@@ -276,6 +277,16 @@ export default function LoginPage() {
             Access is restricted to Xattica staff. Contact your branch manager
             if you cannot sign in.
           </p>
+
+          <div className="pt-3 border-t border-zinc-800 text-center">
+            <Link
+              href="/track"
+              className="text-xs text-red-400 hover:text-red-300 font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>Checking a repair status? Track device here</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       </div>
     </div>

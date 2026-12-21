@@ -142,18 +142,14 @@ export async function PATCH(req: NextRequest) {
   try {
     const session = await requireSession();
     if (!isSuperAdmin(session)) {
-      throw new HttpError(403, "Only Super Admin can reset employee passwords");
+      throw new HttpError(403, "Only Super Admin can modify user accounts");
     }
 
     const body = await req.json();
-    const { userId, newPassword } = body;
+    const { userId, name, username, branchId, role, phone, newPassword } = body;
 
-    if (!userId || !newPassword) {
-      throw new HttpError(400, "User ID and new password are required");
-    }
-
-    if (newPassword.length < 8) {
-      throw new HttpError(400, "New password must be at least 8 characters");
+    if (!userId) {
+      throw new HttpError(400, "User ID is required");
     }
 
     const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -161,14 +157,92 @@ export async function PATCH(req: NextRequest) {
       throw new HttpError(404, "User not found");
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    const updateData: Record<string, unknown> = {};
 
-    await prisma.user.update({
+    if (name !== undefined) {
+      const cleanName = String(name).trim();
+      if (!cleanName) {
+        throw new HttpError(400, "Name cannot be empty");
+      }
+      updateData.name = cleanName;
+    }
+
+    if (username !== undefined) {
+      const cleanUsername = String(username).trim().toLowerCase();
+      if (cleanUsername.length < 3) {
+        throw new HttpError(400, "Username must be at least 3 characters");
+      }
+      if (cleanUsername !== user.username) {
+        const duplicate = await prisma.user.findUnique({
+          where: { username: cleanUsername },
+        });
+        if (duplicate) {
+          throw new HttpError(409, `Username "${cleanUsername}" is already taken`);
+        }
+        updateData.username = cleanUsername;
+      }
+    }
+
+    if (branchId !== undefined) {
+      const branch = await prisma.branch.findUnique({ where: { id: branchId } });
+      if (!branch) {
+        throw new HttpError(404, "Selected branch not found");
+      }
+      updateData.branchId = branchId;
+    }
+
+    if (role !== undefined) {
+      const validRoles = [
+        "INHOUSE_TECH",
+        "FIELD_TECH",
+        "BRANCH_MANAGER",
+        "STAFF_MANAGER",
+        "SUB_ADMIN",
+        "SUPER_ADMIN",
+      ];
+      if (!validRoles.includes(role)) {
+        throw new HttpError(400, "Invalid role specified");
+      }
+      if (userId === session.userId && role !== "SUPER_ADMIN") {
+        throw new HttpError(400, "Cannot remove your own Super Admin role");
+      }
+      updateData.role = role;
+    }
+
+    if (phone !== undefined) {
+      updateData.phone = phone ? String(phone).trim() : null;
+    }
+
+    if (newPassword !== undefined && newPassword !== "") {
+      if (String(newPassword).length < 8) {
+        throw new HttpError(400, "New password must be at least 8 characters");
+      }
+      updateData.password = await bcrypt.hash(String(newPassword), 10);
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      throw new HttpError(400, "No changes provided");
+    }
+
+    const updatedUser = await prisma.user.update({
       where: { id: userId },
-      data: { password: hashedPassword },
+      data: updateData,
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        role: true,
+        phone: true,
+        branchId: true,
+        branch: { select: { id: true, code: true, name: true } },
+      },
     });
 
-    return NextResponse.json({ success: true, message: `Password for ${user.username} updated` });
+    return NextResponse.json({
+      success: true,
+      user: updatedUser,
+      message: `Account for ${updatedUser.username} updated`,
+    });
   } catch (error) {
     return errorResponse(error);
   }

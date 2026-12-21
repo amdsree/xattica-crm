@@ -154,7 +154,7 @@ export default function Navbar() {
               className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 text-xs font-medium whitespace-nowrap transition-colors"
             >
               <KeyRound className="w-3.5 h-3.5 text-zinc-500" />
-              <span className="hidden xl:inline">Password</span>
+              <span className="hidden sm:inline">Password</span>
             </button>
 
             <button

@@ -31,6 +31,8 @@ import {
   Download,
   Filter,
   Calendar,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 interface BranchAnalytic {
@@ -221,11 +223,23 @@ export default function AdminDashboardPage() {
   const [newStaffBranchId, setNewStaffBranchId] = useState("");
   const [newStaffRole, setNewStaffRole] = useState("INHOUSE_TECH");
   const [newStaffPhone, setNewStaffPhone] = useState("");
+  const [showNewStaffPassword, setShowNewStaffPassword] = useState(false);
   const [isCreatingStaff, setIsCreatingStaff] = useState(false);
 
   const [resetStaffId, setResetStaffId] = useState<string | null>(null);
   const [resetStaffPassword, setResetStaffPassword] = useState("");
+  const [showResetStaffPassword, setShowResetStaffPassword] = useState(false);
   const [isResettingStaff, setIsResettingStaff] = useState(false);
+
+  const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
+  const [editStaffName, setEditStaffName] = useState("");
+  const [editStaffUsername, setEditStaffUsername] = useState("");
+  const [editStaffBranchId, setEditStaffBranchId] = useState("");
+  const [editStaffRole, setEditStaffRole] = useState("INHOUSE_TECH");
+  const [editStaffPhone, setEditStaffPhone] = useState("");
+  const [editStaffPassword, setEditStaffPassword] = useState("");
+  const [showEditStaffPassword, setShowEditStaffPassword] = useState(false);
+  const [isSavingStaff, setIsSavingStaff] = useState(false);
 
   // Branch management state
   const [adminBranches, setAdminBranches] = useState<AdminBranch[]>([]);
@@ -572,10 +586,62 @@ export default function AdminDashboardPage() {
       setStaffSuccess(json.message || "Password updated");
       setResetStaffId(null);
       setResetStaffPassword("");
+      setShowResetStaffPassword(false);
     } catch (err) {
       setStaffError((err as Error).message);
     } finally {
       setIsResettingStaff(false);
+    }
+  };
+
+  const handleStartEditStaff = (s: StaffUser) => {
+    setEditingStaffId(s.id);
+    setEditStaffName(s.name);
+    setEditStaffUsername(s.username);
+    setEditStaffBranchId(s.branchId);
+    setEditStaffRole(s.role);
+    setEditStaffPhone(s.phone || "");
+    setEditStaffPassword("");
+    setShowEditStaffPassword(false);
+    setResetStaffId(null);
+    setStaffError(null);
+    setStaffSuccess(null);
+  };
+
+  const handleSaveStaffEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaffId) return;
+    if (editStaffPassword && editStaffPassword.length < 8) {
+      setStaffError("New password must be at least 8 characters");
+      return;
+    }
+    setIsSavingStaff(true);
+    setStaffError(null);
+    setStaffSuccess(null);
+    try {
+      const res = await fetch("/api/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: editingStaffId,
+          name: editStaffName,
+          username: editStaffUsername,
+          branchId: editStaffBranchId,
+          role: editStaffRole,
+          phone: editStaffPhone,
+          ...(editStaffPassword ? { newPassword: editStaffPassword } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to update user");
+      setStaffSuccess(json.message || "User updated");
+      setEditingStaffId(null);
+      setEditStaffPassword("");
+      fetchStaff();
+    } catch (err) {
+      setStaffError((err as Error).message);
+    } finally {
+      setIsSavingStaff(false);
     }
   };
 
@@ -826,20 +892,19 @@ export default function AdminDashboardPage() {
       </div>
       )}
 
-      {/* Staff & Service Technicians Management Section */}
-      <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-6">
+      <div className="bg-white p-6 rounded-lg border border-zinc-200/90 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-zinc-100 pb-4">
           <div>
-            <h2 className="text-base font-bold text-zinc-900 flex items-center gap-2">
-              <Users className="w-5 h-5 text-purple-600" />
-              Staff & Service Technicians Management
+            <h2 className="text-sm font-semibold text-zinc-950 flex items-center gap-2">
+              <Users className="w-4 h-4 text-zinc-500" />
+              Staff & User Accounts
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Add and manage technicians across branches with distinct role credentials and quick password resets.
+              Create accounts, edit user details, and reset passwords across branches.
             </p>
           </div>
-          <span className="text-xs font-bold px-3 py-1 bg-purple-50 text-purple-700 rounded-full border border-purple-200 w-fit">
-            {staffList.length} Active Staff Members
+          <span className="text-xs font-medium px-2.5 py-1 bg-zinc-100 text-zinc-700 rounded-md border border-zinc-200 w-fit tabular-nums">
+            {staffList.length} Active Users
           </span>
         </div>
 
@@ -893,15 +958,25 @@ export default function AdminDashboardPage() {
 
             <div>
               <label className="block font-semibold text-zinc-700 mb-1">Initial Password *</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="Minimum 6 characters"
-                className="w-full bg-white border border-zinc-300 rounded-md p-2 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-none"
-                value={newStaffPassword}
-                onChange={(e) => setNewStaffPassword(e.target.value)}
-              />
+              <div className="relative">
+                <input
+                  type={showNewStaffPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  placeholder="Minimum 8 characters"
+                  className="w-full bg-white border border-zinc-300 rounded-md pl-2 pr-8 py-2 text-xs focus:border-zinc-500 focus:outline-none"
+                  value={newStaffPassword}
+                  onChange={(e) => setNewStaffPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewStaffPassword((v) => !v)}
+                  aria-label={showNewStaffPassword ? "Hide initial password" : "Show initial password"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
+                >
+                  {showNewStaffPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
 
             <div>
@@ -957,10 +1032,10 @@ export default function AdminDashboardPage() {
             <button
               type="submit"
               disabled={isCreatingStaff}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-md text-xs font-medium transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
             >
-              <UserPlus className="w-4 h-4" />
-              <span>{isCreatingStaff ? "Creating..." : "Create Technician Account"}</span>
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>{isCreatingStaff ? "Creating..." : "Create User Account"}</span>
             </button>
           </div>
         </form>
@@ -985,95 +1060,226 @@ export default function AdminDashboardPage() {
               </thead>
               <tbody className="divide-y divide-zinc-200 bg-white">
                 {staffList.map((s) => (
-                  <tr key={s.id} className="hover:bg-zinc-50/60 transition-colors">
-                    <td className="py-3 px-3 font-bold text-zinc-900">{s.name}</td>
-                    <td className="py-3 px-3 font-mono text-zinc-600">@{s.username}</td>
-                    <td className="py-3 px-3 font-semibold text-zinc-700">
-                      {s.branch?.name} ({s.branch?.code})
-                    </td>
-                    <td className="py-3 px-3">
-                      <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                        s.role === "SUPER_ADMIN"
-                          ? "bg-purple-100 text-purple-800"
-                          : s.role === "SUB_ADMIN"
-                          ? "bg-indigo-100 text-indigo-800"
-                          : s.role === "STAFF_MANAGER"
-                          ? "bg-sky-100 text-sky-800"
-                          : s.role === "BRANCH_MANAGER"
-                          ? "bg-blue-100 text-blue-800"
-                          : s.role === "FIELD_TECH"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-emerald-100 text-emerald-800"
-                      }`}>
-                        {s.role.replace("_", " ")}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-zinc-600">{s.phone || "-"}</td>
-                    <td className="py-3 px-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {resetStaffId === s.id ? (
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="password"
-                              placeholder="New pass (min 8)"
-                              className="w-24 bg-white border border-zinc-300 rounded p-1 text-[11px]"
-                              value={resetStaffPassword}
-                              onChange={(e) => setResetStaffPassword(e.target.value)}
-                            />
-                            <button
-                              type="button"
-                              disabled={isResettingStaff}
-                              onClick={() => handleResetStaffPassword(s.id)}
-                              className="px-2 py-1 bg-zinc-900 hover:bg-black text-white rounded text-[10px] font-bold cursor-pointer"
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResetStaffId(null);
-                                setResetStaffPassword("");
-                              }}
-                              className="px-1.5 py-1 text-zinc-500 text-[10px] cursor-pointer"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ) : (
-                          currentUser?.role === "SUPER_ADMIN" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResetStaffId(s.id);
-                                setResetStaffPassword("");
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 border border-zinc-300 rounded text-zinc-700 hover:bg-zinc-100 text-[11px] font-semibold cursor-pointer"
-                            >
-                              <KeyRound className="w-3 h-3 text-zinc-500" />
-                              <span>Reset Pass</span>
-                            </button>
-                          )
-                        )}
-
-                        {currentUser?.role === "SUPER_ADMIN" &&
-                          s.role !== "SUPER_ADMIN" &&
-                          s.role !== "SUB_ADMIN" &&
-                          s.username !== "theerdha" &&
-                          s.username !== "ctowaves" &&
-                          s.username !== "ceowaves" &&
-                          s.username !== "wavesceo" && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteStaff(s.id, s.name)}
-                              className="p-1 text-zinc-400 hover:text-red-600 rounded transition-colors cursor-pointer"
-                              title="Remove staff member"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                  <React.Fragment key={s.id}>
+                    <tr className="hover:bg-zinc-50/60 transition-colors">
+                      <td className="py-3 px-3 font-medium text-zinc-900">{s.name}</td>
+                      <td className="py-3 px-3 font-mono text-zinc-600">@{s.username}</td>
+                      <td className="py-3 px-3 text-zinc-700">
+                        {s.branch?.name} ({s.branch?.code})
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200">
+                          {s.role.replace("_", " ")}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-zinc-600 tabular-nums">{s.phone || "-"}</td>
+                      <td className="py-3 px-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {resetStaffId === s.id ? (
+                            <div className="flex items-center gap-1">
+                              <div className="relative">
+                                <input
+                                  type={showResetStaffPassword ? "text" : "password"}
+                                  placeholder="New pass (min 8)"
+                                  className="w-36 bg-white border border-zinc-300 rounded pl-2 pr-7 py-1 text-[11px] focus:border-zinc-500 focus:outline-none"
+                                  value={resetStaffPassword}
+                                  onChange={(e) => setResetStaffPassword(e.target.value)}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowResetStaffPassword((v) => !v)}
+                                  aria-label={showResetStaffPassword ? "Hide password" : "Show password"}
+                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
+                                >
+                                  {showResetStaffPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isResettingStaff}
+                                onClick={() => handleResetStaffPassword(s.id)}
+                                className="px-2 py-1 bg-zinc-900 hover:bg-black text-white rounded text-[10px] font-medium cursor-pointer"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetStaffId(null);
+                                  setResetStaffPassword("");
+                                  setShowResetStaffPassword(false);
+                                }}
+                                className="px-1.5 py-1 text-zinc-500 hover:text-zinc-900 text-[10px] cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : (
+                            currentUser?.role === "SUPER_ADMIN" && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    editingStaffId === s.id
+                                      ? setEditingStaffId(null)
+                                      : handleStartEditStaff(s)
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 border border-zinc-200 bg-white rounded text-zinc-700 hover:bg-zinc-50 text-[11px] font-medium cursor-pointer"
+                                >
+                                  <Edit3 className="w-3 h-3 text-zinc-500" />
+                                  <span>{editingStaffId === s.id ? "Close" : "Edit"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setResetStaffId(s.id);
+                                    setResetStaffPassword("");
+                                    setShowResetStaffPassword(false);
+                                    setEditingStaffId(null);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 border border-zinc-200 bg-white rounded text-zinc-700 hover:bg-zinc-50 text-[11px] font-medium cursor-pointer"
+                                >
+                                  <KeyRound className="w-3 h-3 text-zinc-500" />
+                                  <span>Reset Pass</span>
+                                </button>
+                              </>
+                            )
                           )}
-                      </div>
-                    </td>
-                  </tr>
+
+                          {currentUser?.role === "SUPER_ADMIN" &&
+                            s.role !== "SUPER_ADMIN" &&
+                            s.role !== "SUB_ADMIN" &&
+                            s.username !== "theerdha" &&
+                            s.username !== "ctowaves" &&
+                            s.username !== "ceowaves" &&
+                            s.username !== "wavesceo" && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteStaff(s.id, s.name)}
+                                className="p-1 text-zinc-400 hover:text-red-600 rounded transition-colors cursor-pointer"
+                                title="Remove staff member"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                        </div>
+                      </td>
+                    </tr>
+
+                    {editingStaffId === s.id && currentUser?.role === "SUPER_ADMIN" && (
+                      <tr className="bg-zinc-50/80">
+                        <td colSpan={6} className="p-4">
+                          <form onSubmit={handleSaveStaffEdit} className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                              <div>
+                                <label className="block font-medium text-zinc-700 mb-1">Full Name *</label>
+                                <input
+                                  type="text"
+                                  required
+                                  className="w-full bg-white border border-zinc-300 rounded-md p-2 text-xs focus:border-zinc-500 focus:outline-none"
+                                  value={editStaffName}
+                                  onChange={(e) => setEditStaffName(e.target.value)}
+                                />
+                              </div>
+                              <div>
+                                <label className="block font-medium text-zinc-700 mb-1">Username *</label>
+                                <input
+                                  type="text"
+                                  required
+                                  minLength={3}
+                                  className="w-full bg-white border border-zinc-300 rounded-md p-2 text-xs font-mono focus:border-zinc-500 focus:outline-none"
+                                  value={editStaffUsername}
+                                  onChange={(e) => setEditStaffUsername(e.target.value)}
+                                />
+                              </div>
+                              <div>
+                                <label className="block font-medium text-zinc-700 mb-1">Branch *</label>
+                                <select
+                                  required
+                                  className="w-full bg-white border border-zinc-300 rounded-md p-2 text-xs focus:border-zinc-500 focus:outline-none"
+                                  value={editStaffBranchId}
+                                  onChange={(e) => setEditStaffBranchId(e.target.value)}
+                                >
+                                  {branches.map((b) => (
+                                    <option key={b.id} value={b.id}>
+                                      {b.name} ({b.code})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block font-medium text-zinc-700 mb-1">Role *</label>
+                                <select
+                                  required
+                                  className="w-full bg-white border border-zinc-300 rounded-md p-2 text-xs focus:border-zinc-500 focus:outline-none"
+                                  value={editStaffRole}
+                                  onChange={(e) => setEditStaffRole(e.target.value)}
+                                >
+                                  <option value="INHOUSE_TECH">In-House Technician</option>
+                                  <option value="FIELD_TECH">Field Technician</option>
+                                  <option value="BRANCH_MANAGER">Branch Manager</option>
+                                  <option value="STAFF_MANAGER">Staff Manager</option>
+                                  <option value="SUB_ADMIN">Sub Admin</option>
+                                  <option value="SUPER_ADMIN">Super Admin</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block font-medium text-zinc-700 mb-1">Phone</label>
+                                <input
+                                  type="text"
+                                  placeholder="+91 98470 xxxxx"
+                                  className="w-full bg-white border border-zinc-300 rounded-md p-2 text-xs focus:border-zinc-500 focus:outline-none"
+                                  value={editStaffPhone}
+                                  onChange={(e) => setEditStaffPhone(e.target.value)}
+                                />
+                              </div>
+                              <div>
+                                <label className="block font-medium text-zinc-700 mb-1">
+                                  New Password (leave blank to keep)
+                                </label>
+                                <div className="relative">
+                                  <input
+                                    type={showEditStaffPassword ? "text" : "password"}
+                                    minLength={8}
+                                    placeholder="Min 8 characters"
+                                    className="w-full bg-white border border-zinc-300 rounded-md pl-2 pr-8 py-2 text-xs focus:border-zinc-500 focus:outline-none"
+                                    value={editStaffPassword}
+                                    onChange={(e) => setEditStaffPassword(e.target.value)}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowEditStaffPassword((v) => !v)}
+                                    aria-label={showEditStaffPassword ? "Hide new password" : "Show new password"}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
+                                  >
+                                    {showEditStaffPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingStaffId(null)}
+                                className="px-3 py-1.5 border border-zinc-200 bg-white rounded-md text-zinc-700 hover:bg-zinc-50 text-xs font-medium cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={isSavingStaff}
+                                className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-md text-xs font-medium flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                <span>{isSavingStaff ? "Saving..." : "Save User"}</span>
+                              </button>
+                            </div>
+                          </form>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

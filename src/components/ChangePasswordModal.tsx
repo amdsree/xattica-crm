@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Lock, X, CheckCircle, AlertCircle } from "lucide-react";
+import { Lock, X, CheckCircle, AlertCircle, Eye, EyeOff } from "lucide-react";
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -12,6 +12,9 @@ export default function ChangePasswordModal({ isOpen, onClose }: ChangePasswordM
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -94,44 +97,74 @@ export default function ChangePasswordModal({ isOpen, onClose }: ChangePasswordM
           )}
 
           <div>
-            <label className="block font-semibold text-zinc-700 mb-1">
+            <label className="block font-medium text-zinc-700 mb-1">
               Current Password *
             </label>
-            <input
-              type="password"
-              required
-              className="w-full bg-zinc-50 border border-zinc-300 rounded-md p-2.5 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
+            <div className="relative">
+              <input
+                type={showCurrent ? "text" : "password"}
+                required
+                className="w-full bg-zinc-50 border border-zinc-200 rounded-md pl-2.5 pr-9 py-2 text-xs focus:bg-white focus:border-zinc-400 focus:outline-none"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrent((v) => !v)}
+                aria-label={showCurrent ? "Hide current password" : "Show current password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
+              >
+                {showCurrent ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-zinc-700 mb-1">
-              New Password (min 6 characters) *
+            <label className="block font-medium text-zinc-700 mb-1">
+              New Password (min 8 characters) *
             </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              className="w-full bg-zinc-50 border border-zinc-300 rounded-md p-2.5 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
+            <div className="relative">
+              <input
+                type={showNew ? "text" : "password"}
+                required
+                minLength={8}
+                className="w-full bg-zinc-50 border border-zinc-200 rounded-md pl-2.5 pr-9 py-2 text-xs focus:bg-white focus:border-zinc-400 focus:outline-none"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={() => setShowNew((v) => !v)}
+                aria-label={showNew ? "Hide new password" : "Show new password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
+              >
+                {showNew ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
           </div>
 
           <div>
-            <label className="block font-semibold text-zinc-700 mb-1">
+            <label className="block font-medium text-zinc-700 mb-1">
               Confirm New Password *
             </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              className="w-full bg-zinc-50 border border-zinc-300 rounded-md p-2.5 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
+            <div className="relative">
+              <input
+                type={showConfirm ? "text" : "password"}
+                required
+                minLength={8}
+                className="w-full bg-zinc-50 border border-zinc-200 rounded-md pl-2.5 pr-9 py-2 text-xs focus:bg-white focus:border-zinc-400 focus:outline-none"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((v) => !v)}
+                aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
+              >
+                {showConfirm ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-2">

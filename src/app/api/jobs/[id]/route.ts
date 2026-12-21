@@ -241,6 +241,7 @@ export async function PATCH(
         serviceCharge,
         parts,
         paymentStatus,
+        paymentMethod,
         paymentRemarks,
       } = body;
 
@@ -252,18 +253,26 @@ export async function PATCH(
         return NextResponse.json({ error: "Service charge is required for all outcomes" }, { status: 400 });
       }
 
-      if (paymentStatus === "CREDIT" && !isAdmin(session)) {
-        return NextResponse.json({ error: "Delivery on credit requires Admin approval" }, { status: 403 });
+      if (paymentMethod && !["CASH", "UPI", "CREDIT"].includes(paymentMethod)) {
+        return NextResponse.json({ error: "Valid paymentMethod (CASH, UPI, CREDIT) is required" }, { status: 400 });
       }
+
+      const resolvedPaymentMethod: string | null = paymentMethod || (paymentStatus === "CREDIT" ? "CREDIT" : null);
+      const resolvedPaymentStatus =
+        resolvedPaymentMethod === "CASH" || resolvedPaymentMethod === "UPI"
+          ? "PAID"
+          : resolvedPaymentMethod === "CREDIT"
+          ? "CREDIT"
+          : paymentStatus || "UNPAID";
 
       let finalStatus = "READY_FOR_DELIVERY";
       let creditDueDate: Date | null = null;
 
-      if (paymentStatus === "PAID") {
+      if (resolvedPaymentStatus === "PAID") {
         finalStatus = "DELIVERED_PAID";
-      } else if (paymentStatus === "CREDIT") {
+      } else if (resolvedPaymentStatus === "CREDIT") {
         finalStatus = "DELIVERED_CREDIT";
-        creditDueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+        creditDueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       } else if (closedOutcome === "NON_REPAIRABLE") {
         finalStatus = "NON_REPAIRABLE";
       } else if (closedOutcome === "RETURNED_NO_SERVICE") {
@@ -327,7 +336,8 @@ export async function PATCH(
             closedOutcome,
             serviceCharge: cleanServiceCharge,
             status: finalStatus,
-            paymentStatus: paymentStatus || "UNPAID",
+            paymentStatus: resolvedPaymentStatus,
+            paymentMethod: resolvedPaymentMethod,
             paymentRemarks: paymentRemarks || null,
             creditDueDate,
             closedAt: new Date(),
@@ -350,17 +360,28 @@ export async function PATCH(
         );
       }
 
-      const { paymentStatus, paymentRemarks } = body;
+      const { paymentStatus, paymentMethod, paymentRemarks } = body;
       if (!paymentStatus || !["PAID", "CREDIT", "UNPAID"].includes(paymentStatus)) {
         return NextResponse.json({ error: "Valid paymentStatus (PAID, CREDIT, UNPAID) is required" }, { status: 400 });
+      }
+
+      if (paymentMethod && !["CASH", "UPI", "CREDIT"].includes(paymentMethod)) {
+        return NextResponse.json({ error: "Valid paymentMethod (CASH, UPI, CREDIT) is required" }, { status: 400 });
       }
 
       const updated = await prisma.jobSheet.update({
         where: { id },
         data: {
           paymentStatus,
+          paymentMethod:
+            paymentMethod !== undefined
+              ? paymentMethod
+              : paymentStatus === "CREDIT"
+              ? "CREDIT"
+              : existingJob.paymentMethod,
           paymentRemarks: paymentRemarks !== undefined ? paymentRemarks : existingJob.paymentRemarks,
           status: paymentStatus === "PAID" ? "DELIVERED_PAID" : existingJob.status,
+          creditDueDate: paymentStatus === "PAID" ? null : existingJob.creditDueDate,
         },
       });
       return NextResponse.json(updated);

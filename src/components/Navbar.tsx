@@ -33,10 +33,10 @@ export default function Navbar() {
 
   if (isLoading || !currentUser) {
     return (
-      <header className="border-b border-zinc-200 bg-white h-16 flex items-center justify-between px-6">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-zinc-200 animate-pulse rounded" />
-          <span className="font-bold text-sm text-zinc-400">Loading Xattica CRM...</span>
+      <header className="border-b border-zinc-200 bg-white h-14 flex items-center justify-between px-6">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 bg-zinc-200 animate-pulse rounded-md" />
+          <span className="font-medium text-xs text-zinc-400">Loading Xattica CRM...</span>
         </div>
       </header>
     );
@@ -48,27 +48,27 @@ export default function Navbar() {
     currentUser.role === "STAFF_MANAGER";
 
   return (
-    <header className="border-b border-zinc-200 bg-white sticky top-0 z-50 shadow-sm print:hidden">
+    <header className="border-b border-zinc-200/90 bg-white/95 backdrop-blur-sm sticky top-0 z-50 print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-lg overflow-hidden bg-black flex items-center justify-center shadow-sm flex-shrink-0">
+        <div className="flex items-center justify-between h-14 gap-4">
+          <div className="flex items-center gap-6 min-w-0">
+            <Link href="/" className="flex items-center gap-2.5 shrink-0">
+              <div className="w-8 h-8 rounded-md overflow-hidden bg-zinc-950 flex items-center justify-center ring-1 ring-zinc-900/10 shrink-0">
                 <Image
                   src="/xattica-logo.jpg"
                   alt="Xattica Logo"
-                  width={40}
-                  height={40}
+                  width={32}
+                  height={32}
                   className="object-cover w-full h-full"
                   priority
                 />
               </div>
-              <div>
-                <span className="text-lg font-black tracking-tight text-zinc-900 block leading-tight">
+              <div className="leading-none">
+                <span className="text-sm font-bold tracking-tight text-zinc-950 block">
                   XATTICA
                 </span>
-                <span className="text-[10px] text-red-600 font-bold tracking-wide uppercase block">
-                  Premier PC Builder In Kerala
+                <span className="text-[10px] text-zinc-500 font-medium block mt-0.5 whitespace-nowrap">
+                  Service CRM
                 </span>
               </div>
             </Link>
@@ -76,28 +76,28 @@ export default function Navbar() {
             <nav className="hidden md:flex items-center gap-1">
               <Link
                 href="/"
-                className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`px-2.5 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
                   pathname === "/"
-                    ? "bg-zinc-100 text-zinc-900 font-bold"
-                    : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50"
+                    ? "bg-zinc-100 text-zinc-950"
+                    : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-50"
                 }`}
               >
                 <span className="flex items-center gap-1.5">
-                  <Wrench className="w-4 h-4" />
+                  <Wrench className="w-3.5 h-3.5 text-zinc-500" />
                   Jobs Queue
                 </span>
               </Link>
 
               <Link
                 href="/jobs/new"
-                className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`px-2.5 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
                   pathname === "/jobs/new"
-                    ? "bg-zinc-100 text-zinc-900 font-bold"
-                    : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50"
+                    ? "bg-zinc-100 text-zinc-950"
+                    : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-50"
                 }`}
               >
-                <span className="flex items-center gap-1.5 text-blue-600 font-semibold">
-                  <PlusCircle className="w-4 h-4" />
+                <span className="flex items-center gap-1.5">
+                  <PlusCircle className="w-3.5 h-3.5 text-zinc-500" />
                   New Jobsheet
                 </span>
               </Link>
@@ -105,14 +105,14 @@ export default function Navbar() {
               {canAccessAdmin && (
                 <Link
                   href="/admin"
-                  className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  className={`px-2.5 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
                     pathname === "/admin"
-                      ? "bg-zinc-100 text-zinc-900 font-bold"
-                      : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50"
+                      ? "bg-zinc-100 text-zinc-950"
+                      : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-50"
                   }`}
                 >
                   <span className="flex items-center gap-1.5">
-                    <LayoutDashboard className="w-4 h-4 text-purple-600" />
+                    <LayoutDashboard className="w-3.5 h-3.5 text-zinc-500" />
                     Admin Center
                   </span>
                 </Link>
@@ -120,26 +120,12 @@ export default function Navbar() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 bg-zinc-100 border border-zinc-300 px-3 py-1.5 rounded-lg text-xs">
-              <Building2 className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
-              <div className="flex flex-col">
-                <span className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider">
-                  Signed in as
-                </span>
-                <span className="font-bold text-zinc-900">
-                  {currentUser.name} ({currentUser.branch?.code || currentUser.role.replace("_", " ")})
-                </span>
-              </div>
-            </div>
-
+          <div className="flex items-center gap-2 shrink-0">
             {canAccessAdmin && (
-              <div className="hidden lg:flex items-center gap-1.5 bg-purple-50 border border-purple-200 px-2.5 py-1.5 rounded-lg text-xs">
-                <span className="text-purple-700 font-bold text-[10px] uppercase">
-                  Scope:
-                </span>
+              <div className="hidden lg:flex items-center gap-1.5 bg-zinc-50 border border-zinc-200 px-2.5 h-8 rounded-md text-xs">
+                <Building2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 <select
-                  className="bg-transparent font-semibold text-purple-900 focus:outline-none cursor-pointer"
+                  className="bg-transparent font-medium text-zinc-800 focus:outline-none cursor-pointer text-xs"
                   value={adminBranchView || ""}
                   onChange={(e) => switchAdminBranch(e.target.value || null)}
                 >
@@ -153,13 +139,22 @@ export default function Navbar() {
               </div>
             )}
 
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-md bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-700 whitespace-nowrap">
+              <span className="font-medium text-zinc-900">{currentUser.name}</span>
+              <span className="text-zinc-300">/</span>
+              <span className="font-mono text-[11px] text-zinc-500">
+                {currentUser.branch?.code || currentUser.role.replace("_", " ")}
+              </span>
+            </div>
+
             <button
               type="button"
               onClick={() => setIsPasswordModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 text-zinc-700 hover:bg-zinc-100 text-xs font-semibold transition-colors"
+              title="Change Password"
+              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 text-xs font-medium whitespace-nowrap transition-colors"
             >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Password</span>
+              <KeyRound className="w-3.5 h-3.5 text-zinc-500" />
+              <span className="hidden xl:inline">Password</span>
             </button>
 
             <button
@@ -167,9 +162,10 @@ export default function Navbar() {
               onClick={() => {
                 void logout();
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-300 text-zinc-700 hover:bg-zinc-100 text-xs font-semibold transition-colors"
+              title="Sign out"
+              className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 text-xs font-medium whitespace-nowrap transition-colors"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5 text-zinc-500" />
               <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>

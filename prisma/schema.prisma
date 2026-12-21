@@ -93,6 +93,7 @@ model JobSheet {
   interBranchFee        Float       @default(0.0)
   
   paymentStatus         String      @default("UNPAID") // UNPAID, PAID, CREDIT
+  paymentMethod         String?     // CASH, UPI, CREDIT
   creditDueDate         DateTime?
   paymentRemarks        String?
 

@@ -51,18 +51,20 @@ export async function GET() {
         customer: true,
         originBranch: true,
         assignedTech: true,
+        partsUsed: true,
       },
       orderBy: {
         creditDueDate: "asc",
       },
     });
 
-    const overdueCredits = creditJobs.filter(
-      (job) => job.creditDueDate && new Date(job.creditDueDate) < now
-    );
-    const activeCredits = creditJobs.filter(
-      (job) => !job.creditDueDate || new Date(job.creditDueDate) >= now
-    );
+    const isCreditOverdue = (job: { creditDueDate: Date | null; closedAt: Date | null }) =>
+      job.creditDueDate
+        ? new Date(job.creditDueDate) < now
+        : Boolean(job.closedAt && new Date(job.closedAt) < sevenDaysAgo);
+
+    const overdueCredits = creditJobs.filter(isCreditOverdue);
+    const activeCredits = creditJobs.filter((job) => !isCreditOverdue(job));
 
     const abandonedHardware = await prisma.jobSheet.findMany({
       where: {
@@ -103,6 +105,7 @@ export async function GET() {
 
     let totalCompanyRevenue = 0;
     let totalCompanyNetProfit = 0;
+    let totalCompanyCredit = 0;
 
     for (const job of allJobs) {
       brandCounts[job.brand] = (brandCounts[job.brand] || 0) + 1;
@@ -123,11 +126,13 @@ export async function GET() {
         techStats[techId].total += 1;
         if (job.closedAt) {
           techStats[techId].closed += 1;
-          const partsRevenue = job.partsUsed.reduce(
-            (sum, p) => sum + p.sellingPrice * p.quantity,
-            0
-          );
-          techStats[techId].revenue += job.serviceCharge + partsRevenue;
+          if (job.paymentStatus !== "CREDIT") {
+            const partsRevenue = job.partsUsed.reduce(
+              (sum, p) => sum + p.sellingPrice * p.quantity,
+              0
+            );
+            techStats[techId].revenue += job.serviceCharge + partsRevenue;
+          }
         }
       }
     }
@@ -135,6 +140,7 @@ export async function GET() {
     const branchAnalytics = branches.map((b) => {
       let revenue = 0;
       let cost = 0;
+      let creditOutstanding = 0;
       let outflowFee = 0;
       let inflowFee = 0;
       let closedCount = 0;
@@ -150,24 +156,30 @@ export async function GET() {
             (sum, p) => sum + p.landingPrice * p.quantity,
             0
           );
-          revenue += job.serviceCharge + partsSelling;
-          cost += partsCost;
-          if (job.servicingBranchId && job.servicingBranchId !== b.id) {
-            outflowFee += job.interBranchFee;
+          if (job.paymentStatus === "CREDIT") {
+            creditOutstanding += job.serviceCharge + partsSelling;
+          } else {
+            revenue += job.serviceCharge + partsSelling;
+            cost += partsCost;
+            if (job.servicingBranchId && job.servicingBranchId !== b.id) {
+              outflowFee += job.interBranchFee;
+            }
           }
         }
       }
 
       for (const job of b.servicingJobs) {
-        if (job.closedAt && job.originBranchId !== b.id) {
+        if (job.closedAt && job.originBranchId !== b.id && job.paymentStatus !== "CREDIT") {
           inflowFee += job.interBranchFee;
         }
       }
 
       const netProfit =
         Math.round((revenue - cost - outflowFee + inflowFee) * 100) / 100;
+      const roundedCredit = Math.round(creditOutstanding * 100) / 100;
       totalCompanyRevenue += Math.round(revenue * 100) / 100;
       totalCompanyNetProfit += netProfit;
+      totalCompanyCredit += roundedCredit;
 
       return {
         id: b.id,
@@ -180,6 +192,7 @@ export async function GET() {
             ? Math.round((closedCount / b.originJobs.length) * 100)
             : 0,
         grossRevenue: Math.round(revenue * 100) / 100,
+        creditOutstanding: roundedCredit,
         partsCost: Math.round(cost * 100) / 100,
         outflowFee: Math.round(outflowFee * 100) / 100,
         inflowFee: Math.round(inflowFee * 100) / 100,
@@ -204,6 +217,7 @@ export async function GET() {
     return NextResponse.json({
       totalCompanyRevenue,
       totalCompanyNetProfit,
+      totalCompanyCredit,
       branchAnalytics,
       overdueRepairs,
       overdueCredits,

@@ -47,6 +47,8 @@ interface JobSheet {
   estimatedSpareCost?: number | null;
   serviceCharge: number;
   paymentStatus: string;
+  paymentMethod?: string | null;
+  creditDueDate?: string | null;
   closedOutcome?: string | null;
   partsUsed: JobPart[];
   createdAt: string;
@@ -133,7 +135,13 @@ export default function JobsQueuePage() {
 
   const closedCount = jobs.filter((j) => Boolean(j.closedAt)).length;
 
-  const getStatusBadge = (status: string, createdAt: string, closedAt?: string | null) => {
+  const getStatusBadge = (
+    status: string,
+    createdAt: string,
+    closedAt?: string | null,
+    paymentMethod?: string | null,
+    creditDueDate?: string | null
+  ) => {
     const isOverdue = !closedAt && new Date(createdAt) < sevenDaysAgo;
 
     if (isOverdue) {
@@ -194,16 +202,30 @@ export default function JobsQueuePage() {
         );
       case "DELIVERED_PAID":
         return (
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-200 text-zinc-800">
-            Delivered & Paid
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 border border-emerald-200">
+            {paymentMethod && paymentMethod !== "CREDIT"
+              ? `Payment Collected (${paymentMethod})`
+              : "Payment Collected"}
           </span>
         );
-      case "DELIVERED_CREDIT":
+      case "DELIVERED_CREDIT": {
+        const isCreditOverdue = creditDueDate
+          ? new Date(creditDueDate) < now
+          : Boolean(closedAt && new Date(closedAt) < sevenDaysAgo);
+        if (isCreditOverdue) {
+          return (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-300">
+              <AlertTriangle className="w-3 h-3" />
+              Credit Overdue (&gt;7d)
+            </span>
+          );
+        }
         return (
           <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800 border border-orange-300">
-            Credit (5-Day Aging)
+            Credit (7-Day Limit)
           </span>
         );
+      }
       case "NON_REPAIRABLE":
         return (
           <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-100 text-rose-800 border border-rose-200">
@@ -226,146 +248,157 @@ export default function JobsQueuePage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-950">
               Service Jobs Queue
             </h1>
-            <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+            <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-600 border border-zinc-200">
               {canFilterAllBranches
-                ? "Admin View: All Branches"
-                : `Branch: ${currentUser?.branch?.name}`}
+                ? "All Branches"
+                : currentUser?.branch?.name}
             </span>
           </div>
-          <p className="text-sm text-zinc-500 mt-0.5">
-            Track and process PC, laptop, and field IT service work orders.
+          <p className="text-xs text-zinc-500 mt-0.5">
+            PC, laptop, and field IT service work orders.
           </p>
         </div>
 
         <Link
           href="/jobs/new"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 bg-zinc-900 hover:bg-zinc-800 text-white rounded-md text-xs font-medium transition-colors whitespace-nowrap"
         >
-          <PlusCircle className="w-4 h-4" />
-          Create Jobsheet
+          <PlusCircle className="w-3.5 h-3.5" />
+          New Jobsheet
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm">
-          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white px-4 py-3.5 rounded-lg border border-zinc-200/90">
+          <div className="flex items-center justify-between text-zinc-500 text-[11px] font-medium uppercase tracking-wider">
             <span>In Progress</span>
-            <Clock className="w-4 h-4 text-blue-500" />
+            <Clock className="w-3.5 h-3.5 text-zinc-400" />
           </div>
-          <p className="text-2xl font-bold text-zinc-900 mt-2">{inProgressCount}</p>
+          <p className="text-2xl font-semibold tracking-tight text-zinc-950 mt-1.5 tabular-nums">
+            {inProgressCount}
+          </p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm">
-          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium">
-            <span>Overdue (&gt;7 Days)</span>
-            <AlertTriangle className="w-4 h-4 text-red-500" />
+        <div className="bg-white px-4 py-3.5 rounded-lg border border-zinc-200/90">
+          <div className="flex items-center justify-between text-zinc-500 text-[11px] font-medium uppercase tracking-wider">
+            <span>Overdue (&gt;7d)</span>
+            <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
           </div>
-          <p className="text-2xl font-bold text-red-600 mt-2">{overdueCount}</p>
+          <p className="text-2xl font-semibold tracking-tight text-red-600 mt-1.5 tabular-nums">
+            {overdueCount}
+          </p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm">
-          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium">
+        <div className="bg-white px-4 py-3.5 rounded-lg border border-zinc-200/90">
+          <div className="flex items-center justify-between text-zinc-500 text-[11px] font-medium uppercase tracking-wider">
             <span>Approval Pending</span>
-            <AlertTriangle className="w-4 h-4 text-amber-500" />
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
           </div>
-          <p className="text-2xl font-bold text-amber-600 mt-2">{approvalCount}</p>
+          <p className="text-2xl font-semibold tracking-tight text-zinc-950 mt-1.5 tabular-nums">
+            {approvalCount}
+          </p>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm">
-          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium">
+        <div className="bg-white px-4 py-3.5 rounded-lg border border-zinc-200/90">
+          <div className="flex items-center justify-between text-zinc-500 text-[11px] font-medium uppercase tracking-wider">
             <span>Closed Cases</span>
-            <CheckCircle className="w-4 h-4 text-emerald-500" />
+            <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
           </div>
-          <p className="text-2xl font-bold text-zinc-900 mt-2">{closedCount}</p>
+          <p className="text-2xl font-semibold tracking-tight text-zinc-950 mt-1.5 tabular-nums">
+            {closedCount}
+          </p>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-4 space-y-4">
-        <div className="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
-            <input
-              type="text"
-              placeholder="Search by Job #, phone, customer, or serial..."
-              className="w-full pl-9 pr-4 py-2 bg-zinc-50 border border-zinc-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+      <div className="bg-white rounded-lg border border-zinc-200/90 overflow-hidden">
+        <div className="p-3.5 border-b border-zinc-200/80 space-y-3">
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search by Job #, phone, customer, or serial..."
+                className="w-full pl-8 pr-3 h-8.5 bg-zinc-50 border border-zinc-200 rounded-md text-xs text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-zinc-400 focus:outline-none transition-colors"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            {canFilterAllBranches && (
+              <div className="flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-zinc-400" />
+                <select
+                  className="bg-zinc-50 border border-zinc-200 rounded-md px-2.5 h-8.5 text-xs font-medium text-zinc-800 focus:bg-white focus:border-zinc-400 focus:outline-none"
+                  value={selectedBranchId}
+                  onChange={(e) => setSelectedBranchId(e.target.value)}
+                >
+                  <option value="">All Branches</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          {canFilterAllBranches && (
-            <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-zinc-500" />
-              <select
-                className="bg-zinc-50 border border-zinc-300 rounded-lg px-3 py-2 text-xs font-semibold focus:outline-none"
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
+          <div className="flex gap-1.5 overflow-x-auto text-xs">
+            {[
+              { id: "ALL", label: `All (${jobs.length})` },
+              { id: "IN_PROGRESS", label: `In Progress (${inProgressCount})` },
+              { id: "APPROVAL_PENDING", label: `Waiting Approval (${approvalCount})` },
+              { id: "INTER_BRANCH", label: "Inter-Branch" },
+              { id: "OVERDUE", label: `Overdue >7d (${overdueCount})` },
+              { id: "CLOSED", label: `Closed (${closedCount})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
+                  statusFilter === tab.id
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100"
+                }`}
               >
-                <option value="">All 4 Branches</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        <div className="flex gap-2 overflow-x-auto pb-1 border-b border-zinc-100 text-xs font-semibold">
-          {[
-            { id: "ALL", label: `All (${jobs.length})` },
-            { id: "IN_PROGRESS", label: `In Progress (${inProgressCount})` },
-            { id: "APPROVAL_PENDING", label: `Waiting Approval (${approvalCount})` },
-            { id: "INTER_BRANCH", label: "Inter-Branch Queue" },
-            { id: "OVERDUE", label: `Overdue >7d (${overdueCount})` },
-            { id: "CLOSED", label: `Closed (${closedCount})` },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
-                statusFilter === tab.id
-                  ? "bg-zinc-900 text-white"
-                  : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {isLoading ? (
-          <div className="py-16 text-center text-zinc-500 text-sm">
+          <div className="py-14 text-center text-zinc-500 text-xs">
             Loading service jobs...
           </div>
         ) : filteredJobs.length === 0 ? (
-          <div className="py-16 text-center text-zinc-500 text-sm">
+          <div className="py-14 text-center text-zinc-500 text-xs">
             No service jobs found matching the current criteria.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-semibold uppercase tracking-wider">
+              <thead className="bg-zinc-50/80 border-b border-zinc-200 text-zinc-500 font-medium text-[11px] uppercase tracking-wider">
                 <tr>
-                  <th className="py-3 px-3">Job ID</th>
-                  <th className="py-3 px-3">Customer</th>
-                  <th className="py-3 px-3">Device & Serial</th>
-                  <th className="py-3 px-3">Complaint</th>
-                  <th className="py-3 px-3">Branch & Tech</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">Age / TAT</th>
-                  <th className="py-3 px-3 text-right">Action</th>
+                  <th className="py-2.5 px-3.5 whitespace-nowrap">Job ID</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Registered</th>
+                  <th className="py-2.5 px-3">Customer</th>
+                  <th className="py-2.5 px-3">Device & Serial</th>
+                  <th className="py-2.5 px-3">Complaint</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Branch & Tech</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">Age / TAT</th>
+                  <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200">
+              <tbody className="divide-y divide-zinc-100">
                 {filteredJobs.map((job) => {
                   const createdDate = new Date(job.createdAt);
                   const daysOld = Math.floor(
@@ -375,80 +408,98 @@ export default function JobsQueuePage() {
                   return (
                     <tr
                       key={job.id}
-                      className="hover:bg-zinc-50/80 transition-colors"
+                      className="hover:bg-zinc-50/90 transition-colors"
                     >
-                      <td className="py-3 px-3 font-mono font-bold text-blue-600">
-                        <Link href={`/jobs/${job.id}`} className="hover:underline">
+                      <td className="py-3 px-3.5 font-mono font-semibold text-zinc-950 whitespace-nowrap">
+                        <Link href={`/jobs/${job.id}`} className="hover:text-red-600 transition-colors">
                           {job.jobNo}
                         </Link>
                       </td>
 
-                      <td className="py-3 px-3">
-                        <p className="font-semibold text-zinc-900">
-                          {job.customer.name}
+                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                        <p className="font-medium text-zinc-900">
+                          {createdDate.toLocaleDateString()}
                         </p>
-                        <p className="text-zinc-500">{job.customer.phone}</p>
+                        <p className="text-[11px] text-zinc-400">
+                          {createdDate.toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
                       </td>
 
                       <td className="py-3 px-3">
-                        <p className="font-semibold text-zinc-900">
+                        <p className="font-medium text-zinc-900">
+                          {job.customer.name}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 tabular-nums">{job.customer.phone}</p>
+                      </td>
+
+                      <td className="py-3 px-3">
+                        <p className="font-medium text-zinc-900">
                           {job.brand} {job.modelNumber}
                         </p>
-                        <p className="text-zinc-500 font-mono">
+                        <p className="text-[11px] text-zinc-500 font-mono">
                           SN: {job.serialNumber}
                         </p>
                       </td>
 
-                      <td className="py-3 px-3 max-w-xs">
-                        <p className="font-medium text-zinc-900 truncate">
+                      <td className="py-3 px-3 max-w-[220px]">
+                        <p className="text-zinc-800 truncate">
                           {job.complaintDescription}
                         </p>
                         {job.isWarranty && (
-                          <span className="text-[10px] text-emerald-600 font-bold block">
-                            Warranty Case
+                          <span className="text-[10px] text-emerald-700 font-medium block mt-0.5">
+                            Warranty
                           </span>
                         )}
                       </td>
 
-                      <td className="py-3 px-3">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-1">
-                          <span className="font-semibold text-zinc-900">
+                          <span className="font-mono font-semibold text-zinc-900">
                             {job.originBranch.code}
                           </span>
                           {job.servicingBranch &&
                             job.servicingBranch.id !== job.originBranchId && (
-                              <span className="text-purple-600 font-bold">
+                              <span className="text-zinc-500 font-mono text-[11px]">
                                 -&gt; {job.servicingBranch.code}
                               </span>
                             )}
                         </div>
-                        <p className="text-zinc-500 truncate">
+                        <p className="text-[11px] text-zinc-500 truncate">
                           {job.assignedTech?.name || "Unassigned"}
                         </p>
                       </td>
 
-                      <td className="py-3 px-3">
-                        {getStatusBadge(job.status, job.createdAt, job.closedAt)}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {getStatusBadge(
+                          job.status,
+                          job.createdAt,
+                          job.closedAt,
+                          job.paymentMethod,
+                          job.creditDueDate
+                        )}
                       </td>
 
-                      <td className="py-3 px-3 text-zinc-500">
+                      <td className="py-3 px-3 text-zinc-500 whitespace-nowrap tabular-nums">
                         <p className="font-medium text-zinc-900">
-                          {daysOld === 0 ? "Today" : `${daysOld}d old`}
+                          {daysOld === 0 ? "Today" : `${daysOld}d`}
                         </p>
                         {job.tatDate && (
-                          <p className="text-[10px]">
-                            TAT: {new Date(job.tatDate).toLocaleDateString()}
+                          <p className="text-[11px] text-zinc-400">
+                            TAT {new Date(job.tatDate).toLocaleDateString()}
                           </p>
                         )}
                       </td>
 
-                      <td className="py-3 px-3 text-right">
+                      <td className="py-3 px-3.5 text-right whitespace-nowrap">
                         <Link
                           href={`/jobs/${job.id}`}
-                          className="inline-flex items-center gap-1 px-3 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-md font-semibold transition-colors"
+                          className="inline-flex items-center gap-0.5 px-2.5 py-1 border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 rounded-md font-medium transition-colors"
                         >
-                          View
-                          <ChevronRight className="w-3.5 h-3.5" />
+                          Open
+                          <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
                         </Link>
                       </td>
                     </tr>

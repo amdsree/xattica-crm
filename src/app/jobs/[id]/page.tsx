@@ -71,6 +71,7 @@ interface JobSheet {
   serviceCharge: number;
   interBranchFee: number;
   paymentStatus: string;
+  paymentMethod?: string | null;
   creditDueDate?: string | null;
   paymentRemarks?: string | null;
   closedOutcome?: string | null;
@@ -108,13 +109,15 @@ export default function JobDetailPage() {
 
   const [closureOutcome, setClosureOutcome] = useState<"REPAIR_DONE" | "NON_REPAIRABLE" | "RETURNED_NO_SERVICE">("REPAIR_DONE");
   const [closureServiceCharge, setClosureServiceCharge] = useState("800");
-  const [closurePaymentStatus, setClosurePaymentStatus] = useState<"PAID" | "CREDIT" | "UNPAID">("PAID");
+  const [closurePaymentMethod, setClosurePaymentMethod] = useState<"CASH" | "UPI" | "CREDIT">("CASH");
   const [closurePaymentRemarks, setClosurePaymentRemarks] = useState("");
   const [parts, setParts] = useState<JobPart[]>([]);
   const [isClosingCase, setIsClosingCase] = useState(false);
 
+  const [settlePaymentMethod, setSettlePaymentMethod] = useState<"CASH" | "UPI">("CASH");
   const [settlePaymentRemarks, setSettlePaymentRemarks] = useState("");
   const [isSettling, setIsSettling] = useState(false);
+  const [renderedAt] = useState(() => Date.now());
 
   const [reopenReasonText, setReopenReasonText] = useState("");
   const [reopenReviewRemarks, setReopenReviewRemarks] = useState("");
@@ -347,10 +350,6 @@ export default function JobDetailPage() {
     setIsClosingCase(true);
     setError(null);
     try {
-      if (closurePaymentStatus === "CREDIT" && currentUser?.role !== "SUPER_ADMIN") {
-        throw new Error("Credit release requires Admin permission.");
-      }
-
       if (closureOutcome === "REPAIR_DONE" && parts.length > 0) {
         for (const p of parts) {
           if (!p.partName.trim()) throw new Error("Part name is required for all parts");
@@ -368,7 +367,8 @@ export default function JobDetailPage() {
           closedOutcome: closureOutcome,
           serviceCharge: closureServiceCharge,
           parts,
-          paymentStatus: closurePaymentStatus,
+          paymentStatus: closurePaymentMethod === "CREDIT" ? "CREDIT" : "PAID",
+          paymentMethod: closurePaymentMethod,
           paymentRemarks: closurePaymentRemarks,
         }),
       });
@@ -396,7 +396,8 @@ export default function JobDetailPage() {
         body: JSON.stringify({
           action: "RECORD_PAYMENT",
           paymentStatus: "PAID",
-          paymentRemarks: settlePaymentRemarks || "Credit balance settled in full",
+          paymentMethod: settlePaymentMethod,
+          paymentRemarks: settlePaymentRemarks || `Credit settled via ${settlePaymentMethod}`,
         }),
       });
 
@@ -404,7 +405,8 @@ export default function JobDetailPage() {
         const err = await res.json();
         throw new Error(err.error || "Failed to settle payment");
       }
-      setActionSuccess("Credit settled and recorded as Paid.");
+      setActionSuccess(`Payment collected via ${settlePaymentMethod}.`);
+      setSettlePaymentRemarks("");
       fetchJob();
     } catch (err) {
       setError((err as Error).message);
@@ -1175,26 +1177,35 @@ export default function JobDetailPage() {
 
                 <div className="border-t border-zinc-100 pt-3">
                   <label className="block font-semibold text-zinc-700 mb-1">
-                    Delivery Payment Mode *
+                    Payment Method *
                   </label>
-                  <div className="flex gap-3">
-                    <label className="flex items-center gap-1.5 cursor-pointer font-bold">
+                  <div className="flex flex-wrap gap-4">
+                    <label className="flex items-center gap-1.5 cursor-pointer font-bold text-emerald-700">
                       <input
                         type="radio"
                         name="payMode"
-                        checked={closurePaymentStatus === "PAID"}
-                        onChange={() => setClosurePaymentStatus("PAID")}
+                        checked={closurePaymentMethod === "CASH"}
+                        onChange={() => setClosurePaymentMethod("CASH")}
                       />
-                      Full Payment Collected (Cash / UPI / Card)
+                      Cash
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer font-bold text-blue-700">
+                      <input
+                        type="radio"
+                        name="payMode"
+                        checked={closurePaymentMethod === "UPI"}
+                        onChange={() => setClosurePaymentMethod("UPI")}
+                      />
+                      UPI
                     </label>
                     <label className="flex items-center gap-1.5 cursor-pointer font-bold text-orange-600">
                       <input
                         type="radio"
                         name="payMode"
-                        checked={closurePaymentStatus === "CREDIT"}
-                        onChange={() => setClosurePaymentStatus("CREDIT")}
+                        checked={closurePaymentMethod === "CREDIT"}
+                        onChange={() => setClosurePaymentMethod("CREDIT")}
                       />
-                      Release on Credit (5-Day Limit, Admin Only)
+                      Credit (7-Day Limit)
                     </label>
                   </div>
                 </div>
@@ -1305,40 +1316,97 @@ export default function JobDetailPage() {
                 </div>
               )}
 
-              {job.paymentStatus === "CREDIT" && (
-                <div className="p-4 bg-orange-50 rounded-lg border border-orange-200 text-xs space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-orange-900">
-                      Credit Pending (Due:{" "}
-                      {job.creditDueDate
-                        ? new Date(job.creditDueDate).toLocaleDateString()
-                        : "5 Days"}
-                      )
-                    </span>
-                    <span className="px-2 py-0.5 bg-orange-200 text-orange-900 rounded font-bold">
-                      Outstanding: Rs {totalBill}
-                    </span>
-                  </div>
-
-                  <div className="flex gap-2 pt-2">
-                    <input
-                      type="text"
-                      placeholder="Payment settlement remarks (e.g. Paid via GPay ref 41829)"
-                      className="flex-1 bg-white border border-orange-300 rounded p-2 text-xs"
-                      value={settlePaymentRemarks}
-                      onChange={(e) => setSettlePaymentRemarks(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      disabled={isSettling}
-                      onClick={handleSettleCredit}
-                      className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded text-xs font-bold transition-colors disabled:opacity-50"
-                    >
-                      {isSettling ? "Saving..." : "Record Payment Collected"}
-                    </button>
-                  </div>
+              {job.paymentStatus === "PAID" && (
+                <div className="p-3 bg-emerald-50 rounded-lg border border-emerald-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-emerald-900">
+                    Payment Collected
+                    {job.paymentMethod && job.paymentMethod !== "CREDIT"
+                      ? ` (${job.paymentMethod})`
+                      : ""}
+                  </span>
+                  {job.paymentRemarks && (
+                    <span className="text-emerald-800">{job.paymentRemarks}</span>
+                  )}
                 </div>
               )}
+
+              {job.paymentStatus === "CREDIT" && (() => {
+                const isCreditOverdue = job.creditDueDate
+                  ? new Date(job.creditDueDate).getTime() < renderedAt
+                  : Boolean(
+                      job.closedAt &&
+                        new Date(job.closedAt).getTime() <
+                          renderedAt - 7 * 24 * 60 * 60 * 1000
+                    );
+                return (
+                  <div
+                    className={`p-4 rounded-lg border text-xs space-y-2 ${
+                      isCreditOverdue
+                        ? "bg-red-50 border-red-300"
+                        : "bg-orange-50 border-orange-200"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`font-bold ${
+                          isCreditOverdue ? "text-red-900" : "text-orange-900"
+                        }`}
+                      >
+                        {isCreditOverdue ? "Credit Overdue (>7 Days)" : "Credit Pending"} (Due:{" "}
+                        {job.creditDueDate
+                          ? new Date(job.creditDueDate).toLocaleDateString()
+                          : "7 Days"}
+                        )
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded font-bold ${
+                          isCreditOverdue
+                            ? "bg-red-200 text-red-900"
+                            : "bg-orange-200 text-orange-900"
+                        }`}
+                      >
+                        Outstanding: Rs {totalBill}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                      <select
+                        className={`bg-white border rounded p-2 text-xs font-bold ${
+                          isCreditOverdue ? "border-red-300" : "border-orange-300"
+                        }`}
+                        value={settlePaymentMethod}
+                        onChange={(e) =>
+                          setSettlePaymentMethod(e.target.value as "CASH" | "UPI")
+                        }
+                      >
+                        <option value="CASH">Cash</option>
+                        <option value="UPI">UPI</option>
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Payment remarks (e.g. GPay ref 41829)"
+                        className={`flex-1 bg-white border rounded p-2 text-xs ${
+                          isCreditOverdue ? "border-red-300" : "border-orange-300"
+                        }`}
+                        value={settlePaymentRemarks}
+                        onChange={(e) => setSettlePaymentRemarks(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        disabled={isSettling}
+                        onClick={handleSettleCredit}
+                        className={`px-4 py-2 text-white rounded text-xs font-bold transition-colors disabled:opacity-50 ${
+                          isCreditOverdue
+                            ? "bg-red-600 hover:bg-red-700"
+                            : "bg-orange-600 hover:bg-orange-700"
+                        }`}
+                      >
+                        {isSettling ? "Saving..." : "Record Payment Collected"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="bg-amber-50/70 p-5 rounded-xl border border-amber-300 shadow-sm space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">

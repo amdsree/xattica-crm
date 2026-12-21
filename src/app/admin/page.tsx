@@ -41,6 +41,7 @@ interface BranchAnalytic {
   closedJobs: number;
   closureRate: number;
   grossRevenue: number;
+  creditOutstanding: number;
   partsCost: number;
   outflowFee: number;
   inflowFee: number;
@@ -50,6 +51,7 @@ interface BranchAnalytic {
 interface AnalyticsData {
   totalCompanyRevenue: number;
   totalCompanyNetProfit: number;
+  totalCompanyCredit: number;
   branchAnalytics: BranchAnalytic[];
   overdueRepairs: Array<{
     id: string;
@@ -76,6 +78,8 @@ interface AnalyticsData {
     customer: { name: string; phone: string };
     originBranch: { name: string; code: string };
     creditDueDate?: string | null;
+    serviceCharge: number;
+    partsUsed: Array<{ sellingPrice: number; quantity: number }>;
   }>;
   abandonedHardware: Array<{
     id: string;
@@ -130,6 +134,7 @@ interface ReportSummary {
   totalSparesCost: number;
   totalSparesMargin: number;
   totalInterBranchFees: number;
+  totalCreditOutstanding: number;
   totalNetRevenue: number;
 }
 
@@ -145,6 +150,7 @@ interface ReportBranchBreakup {
   sparesMargin: number;
   transferCredit: number;
   transferDebit: number;
+  creditOutstanding: number;
   netRevenue: number;
 }
 
@@ -168,6 +174,8 @@ interface ReportJobRow {
   closedAt: string | null;
   status: string;
   paymentStatus: string;
+  paymentMethod: string | null;
+  creditDueDate: string | null;
   originBranchName: string;
   originBranchCode: string;
   servicingBranchName: string | null;
@@ -253,6 +261,13 @@ export default function AdminDashboardPage() {
   const [isLoadingReport, setIsLoadingReport] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
 
+  const [collectingCreditId, setCollectingCreditId] = useState<string | null>(null);
+  const [collectMethod, setCollectMethod] = useState<"CASH" | "UPI">("CASH");
+  const [collectRemarks, setCollectRemarks] = useState("");
+  const [isCollectingCredit, setIsCollectingCredit] = useState(false);
+  const [creditActionError, setCreditActionError] = useState<string | null>(null);
+  const [creditActionSuccess, setCreditActionSuccess] = useState<string | null>(null);
+
   const fetchReport = useCallback(async () => {
     setIsLoadingReport(true);
     setReportError(null);
@@ -313,16 +328,17 @@ export default function AdminDashboardPage() {
     lines.push(`Total Spares Wholesale Cost (Rs),${reportData.summary.totalSparesCost}`);
     lines.push(`Net Spares Margin (Rs),${reportData.summary.totalSparesMargin}`);
     lines.push(`Inter-Branch Transfer Fees (Rs),${reportData.summary.totalInterBranchFees}`);
+    lines.push(`Credit Outstanding (Rs),${reportData.summary.totalCreditOutstanding}`);
     lines.push(`Total Net Realized Revenue (Rs),${reportData.summary.totalNetRevenue}`);
     lines.push("");
 
     lines.push("BRANCH-WISE BREAKDOWN");
     lines.push(
-      "Branch Name,Code,Total Jobs,Closed Jobs,Service Charges (Rs),Spares Billed (Rs),Spares Cost (Rs),Spares Margin (Rs),Transfer Credit (Rs),Transfer Debit (Rs),Net Revenue (Rs)"
+      "Branch Name,Code,Total Jobs,Closed Jobs,Service Charges (Rs),Spares Billed (Rs),Spares Cost (Rs),Spares Margin (Rs),Transfer Credit (Rs),Transfer Debit (Rs),In Credit (Rs),Net Revenue (Rs)"
     );
     for (const b of reportData.branchBreakup) {
       lines.push(
-        `"${b.name}","${b.code}",${b.totalJobs},${b.closedJobs},${b.serviceCharge},${b.sparesBilled},${b.sparesCost},${b.sparesMargin},${b.transferCredit},${b.transferDebit},${b.netRevenue}`
+        `"${b.name}","${b.code}",${b.totalJobs},${b.closedJobs},${b.serviceCharge},${b.sparesBilled},${b.sparesCost},${b.sparesMargin},${b.transferCredit},${b.transferDebit},${b.creditOutstanding},${b.netRevenue}`
       );
     }
     lines.push("");
@@ -370,20 +386,23 @@ export default function AdminDashboardPage() {
     URL.revokeObjectURL(url);
   };
 
-  const availableMonths = [
-    { value: "2026-11", label: "November 2026 (Current)" },
-    { value: "2026-10", label: "October 2026" },
-    { value: "2026-09", label: "September 2026" },
-    { value: "2026-08", label: "August 2026" },
-    { value: "2026-07", label: "July 2026" },
-    { value: "2026-06", label: "June 2026" },
-    { value: "2026-05", label: "May 2026" },
-    { value: "2026-04", label: "April 2026" },
-    { value: "2026-03", label: "March 2026" },
-    { value: "2026-02", label: "February 2026" },
-    { value: "2026-01", label: "January 2026" },
-    { value: "2025-12", label: "December 2025" },
-  ];
+  const availableMonths = React.useMemo(() => {
+    const now = new Date();
+    const months: Array<{ value: string; label: string }> = [];
+    for (let offset = 0; offset < 12; offset++) {
+      const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      const label = date.toLocaleString("en-US", {
+        month: "long",
+        year: "numeric",
+      });
+      months.push({
+        value,
+        label: offset === 0 ? `${label} (Current)` : label,
+      });
+    }
+    return months;
+  }, []);
 
   const availableTechs = staffList.filter(
     (s) =>
@@ -579,25 +598,57 @@ export default function AdminDashboardPage() {
   const isSuperOrSubAdmin =
     currentUser?.role === "SUPER_ADMIN" || currentUser?.role === "SUB_ADMIN";
 
-  useEffect(() => {
-    async function load() {
-      setIsLoading(true);
-      try {
-        const res = await fetch("/api/analytics");
-        if (res.ok) {
-          const json = await res.json();
-          setData(json);
-        }
-      } catch (err) {
-        console.error("Failed to fetch analytics", err);
-      } finally {
-        setIsLoading(false);
+  const fetchAnalytics = useCallback(async (showSpinner = true) => {
+    if (showSpinner) setIsLoading(true);
+    try {
+      const res = await fetch("/api/analytics");
+      if (res.ok) {
+        const json = await res.json();
+        setData(json);
       }
+    } catch (err) {
+      console.error("Failed to fetch analytics", err);
+    } finally {
+      if (showSpinner) setIsLoading(false);
     }
-    load();
+  }, []);
+
+  const handleCollectCredit = async (jobId: string) => {
+    setIsCollectingCredit(true);
+    setCreditActionError(null);
+    setCreditActionSuccess(null);
+    try {
+      const res = await fetch(`/api/jobs/${jobId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "RECORD_PAYMENT",
+          paymentStatus: "PAID",
+          paymentMethod: collectMethod,
+          paymentRemarks: collectRemarks || `Credit settled via ${collectMethod}`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to record payment");
+      setCreditActionSuccess(`Payment collected via ${collectMethod} and merged into revenue.`);
+      setCollectingCreditId(null);
+      setCollectRemarks("");
+      await fetchAnalytics(false);
+      if (reportData) {
+        fetchReport();
+      }
+    } catch (err) {
+      setCreditActionError((err as Error).message);
+    } finally {
+      setIsCollectingCredit(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAnalytics(true);
     fetchStaff();
     fetchAdminBranches();
-  }, [fetchStaff, fetchAdminBranches]);
+  }, [fetchAnalytics, fetchStaff, fetchAdminBranches]);
 
   if (isLoading) {
     return (
@@ -616,49 +667,51 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-zinc-200 pb-5">
+    <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
-              Admin Operations & Financial Center
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-950">
+              Admin Operations
             </h1>
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                currentUser?.role === "SUB_ADMIN"
-                  ? "bg-indigo-100 text-indigo-800 border-indigo-200"
-                  : isStaffManagerOnly
-                  ? "bg-sky-100 text-sky-800 border-sky-200"
-                  : "bg-purple-100 text-purple-800 border-purple-200"
-              }`}
-            >
+            <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-600 border border-zinc-200">
               {currentUser?.role === "SUB_ADMIN"
-                ? `Sub Admin (${currentUser.name || "Live"})`
+                ? `Sub Admin · ${currentUser.name || "Live"}`
                 : isStaffManagerOnly
-                ? "Operations & Analytics"
-                : "Multi-Branch Live"}
+                ? "Operations"
+                : "Multi-Branch"}
             </span>
           </div>
-          <p className="text-xs text-zinc-500 mt-1">
-            Auditing multi-branch stores (Logged in as {currentUser?.name || "Admin"}).
+          <p className="text-xs text-zinc-500 mt-0.5">
+            Branch financials, credit aging, staff, and spares reports.
           </p>
         </div>
 
         {data && (
-          <div className="flex items-center gap-4">
-            <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm text-right">
-              <span className="text-[11px] font-semibold text-zinc-500 block uppercase">
-                Total Gross Revenue
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="bg-white px-3.5 py-2 rounded-lg border border-zinc-200/90 text-right">
+              <span className="text-[10px] font-medium text-zinc-500 block uppercase tracking-wider">
+                Collected Revenue
               </span>
-              <span className="text-xl font-black text-zinc-900">
+              <span className="text-base font-semibold text-zinc-950 tabular-nums">
                 Rs {data.totalCompanyRevenue.toLocaleString()}
               </span>
             </div>
-            <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200 shadow-sm text-right">
-              <span className="text-[11px] font-semibold text-emerald-700 block uppercase">
-                Net Service Margin
+            {data.totalCompanyCredit > 0 && (
+              <div className="bg-white px-3.5 py-2 rounded-lg border border-zinc-200/90 text-right">
+                <span className="text-[10px] font-medium text-orange-700 block uppercase tracking-wider">
+                  In Credit
+                </span>
+                <span className="text-base font-semibold text-orange-700 tabular-nums">
+                  Rs {data.totalCompanyCredit.toLocaleString()}
+                </span>
+              </div>
+            )}
+            <div className="bg-white px-3.5 py-2 rounded-lg border border-zinc-200/90 text-right">
+              <span className="text-[10px] font-medium text-zinc-500 block uppercase tracking-wider">
+                Net Margin
               </span>
-              <span className="text-xl font-black text-emerald-900">
+              <span className="text-base font-semibold text-emerald-700 tabular-nums">
                 Rs {data.totalCompanyNetProfit.toLocaleString()}
               </span>
             </div>
@@ -666,30 +719,30 @@ export default function AdminDashboardPage() {
         )}
       </div>
 
-      <div className="flex border-b border-zinc-200 gap-2">
+      <div className="flex border-b border-zinc-200 gap-4">
         <button
           type="button"
           onClick={() => setActiveTab("overview")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 cursor-pointer transition-colors ${
+          className={`pb-2.5 text-xs font-medium border-b-2 flex items-center gap-1.5 cursor-pointer transition-colors -mb-px ${
             activeTab === "overview"
-              ? "border-purple-600 text-purple-700 bg-purple-50/50 rounded-t-lg"
-              : "border-transparent text-zinc-600 hover:text-zinc-900"
+              ? "border-zinc-950 text-zinc-950"
+              : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
-          <LayoutDashboard className="w-4 h-4" />
-          <span>Operations & Multi-Branch Live</span>
+          <LayoutDashboard className="w-3.5 h-3.5" />
+          <span>Overview</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab("reports")}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 flex items-center gap-2 cursor-pointer transition-colors ${
+          className={`pb-2.5 text-xs font-medium border-b-2 flex items-center gap-1.5 cursor-pointer transition-colors -mb-px ${
             activeTab === "reports"
-              ? "border-blue-600 text-blue-700 bg-blue-50/50 rounded-t-lg"
-              : "border-transparent text-zinc-600 hover:text-zinc-900"
+              ? "border-zinc-950 text-zinc-950"
+              : "border-transparent text-zinc-500 hover:text-zinc-900"
           }`}
         >
-          <FileSpreadsheet className="w-4 h-4" />
-          <span>Filterable Financial & Spares Reports</span>
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+          <span>Financial & Spares Reports</span>
         </button>
       </div>
 
@@ -735,6 +788,12 @@ export default function AdminDashboardPage() {
                     Rs {b.grossRevenue}
                   </span>
                 </div>
+                {b.creditOutstanding > 0 && (
+                  <div className="flex justify-between text-orange-700 font-semibold">
+                    <span>In Credit</span>
+                    <span>Rs {b.creditOutstanding}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-zinc-500">Wholesale Spares Cost</span>
                   <span className="font-mono text-zinc-600">
@@ -1262,8 +1321,8 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white p-5 rounded-xl border-2 border-red-200 shadow-sm space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="bg-white p-5 rounded-lg border border-zinc-200/90 space-y-4">
           <div className="flex justify-between items-center border-b border-zinc-100 pb-2.5">
             <h2 className="text-sm font-bold text-red-700 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-red-600" />
@@ -1318,94 +1377,215 @@ export default function AdminDashboardPage() {
           )}
         </div>
 
-        <div className="bg-white p-5 rounded-xl border-2 border-orange-200 shadow-sm space-y-4">
+        <div className="bg-white p-5 rounded-lg border border-zinc-200/90 space-y-4">
           <div className="flex justify-between items-center border-b border-zinc-100 pb-2.5">
-            <h2 className="text-sm font-bold text-orange-800 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-orange-600" />
-              Credit Aging Board (5-Day Max Limit)
+            <h2 className="text-sm font-semibold text-zinc-950 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-zinc-500" />
+              Credit Aging Board (7-Day Max Limit)
             </h2>
-            <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-xs font-bold">
+            <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 text-[11px] font-medium tabular-nums">
               {data.overdueCredits.length} Overdue / {data.activeCredits.length}{" "}
               Active
             </span>
           </div>
+
+          {creditActionError && (
+            <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs font-semibold">
+              {creditActionError}
+            </div>
+          )}
+
+          {creditActionSuccess && (
+            <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+              {creditActionSuccess}
+            </div>
+          )}
 
           {data.overdueCredits.length === 0 && data.activeCredits.length === 0 ? (
             <p className="text-xs text-zinc-500 py-6 text-center">
               No outstanding customer credits.
             </p>
           ) : (
-            <div className="divide-y divide-zinc-100 max-h-72 overflow-y-auto text-xs">
+            <div className="divide-y divide-zinc-100 max-h-96 overflow-y-auto text-xs space-y-2">
               {data.overdueCredits.map((c) => {
                 const total =
                   c.serviceCharge +
-                  c.partsUsed.reduce(
+                  (c.partsUsed || []).reduce(
                     (s, p) => s + p.sellingPrice * p.quantity,
                     0
                   );
+                const isCollecting = collectingCreditId === c.id;
                 return (
                   <div
                     key={c.id}
-                    className="py-2.5 flex items-center justify-between bg-red-50/50 px-2 rounded mb-1 border border-red-200"
+                    className="p-2.5 bg-red-50 rounded-lg border border-red-300 space-y-2"
                   >
-                    <div>
-                      <Link
-                        href={`/jobs/${c.id}`}
-                        className="font-mono font-bold text-blue-600 hover:underline"
-                      >
-                        {c.jobNo}
-                      </Link>
-                      <p className="font-semibold text-zinc-900">
-                        {c.customer.name} ({c.customer.phone})
-                      </p>
-                      <span className="text-[10px] text-red-700 font-bold">
-                        Exceeded 5-Day Credit Window!
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <Link
+                          href={`/jobs/${c.id}`}
+                          className="font-mono font-bold text-blue-600 hover:underline"
+                        >
+                          {c.jobNo}
+                        </Link>
+                        <p className="font-semibold text-zinc-900">
+                          {c.customer.name} ({c.customer.phone})
+                        </p>
+                        <span className="text-[10px] text-red-700 font-bold">
+                          Exceeded 7-Day Credit Window!
+                        </span>
+                      </div>
+
+                      <div className="text-right space-y-1">
+                        <span className="font-bold text-red-900 block font-mono">
+                          Rs {total}
+                        </span>
+                        <span className="text-[10px] text-zinc-500 block">
+                          {c.originBranch.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCollectingCreditId(isCollecting ? null : c.id);
+                            setCollectMethod("CASH");
+                            setCollectRemarks("");
+                            setCreditActionError(null);
+                          }}
+                          className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          {isCollecting ? "Cancel" : "Collect Payment"}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="text-right">
-                      <span className="font-bold text-red-900 block font-mono">
-                        Rs {total}
-                      </span>
-                      <span className="text-[10px] text-zinc-500">
-                        {c.originBranch.name}
-                      </span>
-                    </div>
+                    {isCollecting && (
+                      <div className="flex flex-col sm:flex-row gap-1.5 pt-2 border-t border-red-200">
+                        <select
+                          className="bg-white border border-red-300 rounded px-2 py-1 text-xs font-bold"
+                          value={collectMethod}
+                          onChange={(e) =>
+                            setCollectMethod(e.target.value as "CASH" | "UPI")
+                          }
+                        >
+                          <option value="CASH">Cash</option>
+                          <option value="UPI">UPI</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Ref / remarks (optional)"
+                          className="flex-1 bg-white border border-red-300 rounded px-2 py-1 text-xs"
+                          value={collectRemarks}
+                          onChange={(e) => setCollectRemarks(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          disabled={isCollectingCredit}
+                          onClick={() => handleCollectCredit(c.id)}
+                          className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
+                        >
+                          {isCollectingCredit ? "Saving..." : "Confirm Paid"}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
 
-              {data.activeCredits.map((c) => (
-                <div
-                  key={c.id}
-                  className="py-2 flex items-center justify-between px-2"
-                >
-                  <div>
-                    <Link
-                      href={`/jobs/${c.id}`}
-                      className="font-mono font-bold text-blue-600 hover:underline"
-                    >
-                      {c.jobNo}
-                    </Link>
-                    <p className="text-zinc-700">{c.customer.name}</p>
+              {data.activeCredits.map((c) => {
+                const total =
+                  c.serviceCharge +
+                  (c.partsUsed || []).reduce(
+                    (s, p) => s + p.sellingPrice * p.quantity,
+                    0
+                  );
+                const isCollecting = collectingCreditId === c.id;
+                return (
+                  <div
+                    key={c.id}
+                    className="p-2.5 bg-orange-50/40 rounded-lg border border-orange-200 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <Link
+                          href={`/jobs/${c.id}`}
+                          className="font-mono font-bold text-blue-600 hover:underline"
+                        >
+                          {c.jobNo}
+                        </Link>
+                        <p className="text-zinc-900 font-semibold">
+                          {c.customer.name} ({c.customer.phone})
+                        </p>
+                        <span className="text-orange-700 text-[10px] font-semibold">
+                          Due:{" "}
+                          {c.creditDueDate
+                            ? new Date(c.creditDueDate).toLocaleDateString()
+                            : "Within 7d"}
+                        </span>
+                      </div>
+
+                      <div className="text-right space-y-1">
+                        <span className="font-bold text-orange-900 block font-mono">
+                          Rs {total}
+                        </span>
+                        <span className="text-[10px] text-zinc-500 block">
+                          {c.originBranch.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCollectingCreditId(isCollecting ? null : c.id);
+                            setCollectMethod("CASH");
+                            setCollectRemarks("");
+                            setCreditActionError(null);
+                          }}
+                          className="px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          {isCollecting ? "Cancel" : "Collect Payment"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isCollecting && (
+                      <div className="flex flex-col sm:flex-row gap-1.5 pt-2 border-t border-orange-200">
+                        <select
+                          className="bg-white border border-orange-300 rounded px-2 py-1 text-xs font-bold"
+                          value={collectMethod}
+                          onChange={(e) =>
+                            setCollectMethod(e.target.value as "CASH" | "UPI")
+                          }
+                        >
+                          <option value="CASH">Cash</option>
+                          <option value="UPI">UPI</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Ref / remarks (optional)"
+                          className="flex-1 bg-white border border-orange-300 rounded px-2 py-1 text-xs"
+                          value={collectRemarks}
+                          onChange={(e) => setCollectRemarks(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          disabled={isCollectingCredit}
+                          onClick={() => handleCollectCredit(c.id)}
+                          className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold disabled:opacity-50 cursor-pointer"
+                        >
+                          {isCollectingCredit ? "Saving..." : "Confirm Paid"}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <span className="text-orange-700 text-xs font-semibold">
-                    Due:{" "}
-                    {c.creditDueDate
-                      ? new Date(c.creditDueDate).toLocaleDateString()
-                      : "Within 5d"}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       </div>
 
-      <div className="bg-white p-5 rounded-xl border-2 border-zinc-800 shadow-sm space-y-4">
+      <div className="bg-white p-5 rounded-lg border border-zinc-200/90 space-y-4">
         <div className="flex justify-between items-center border-b border-zinc-100 pb-2.5">
-          <h2 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-zinc-900" />
+          <h2 className="text-sm font-semibold text-zinc-950 flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-zinc-500" />
             30-Day Abandoned Hardware Disposal Register
           </h2>
           <span className="px-2 py-0.5 rounded bg-zinc-800 text-white text-xs font-bold">
@@ -1525,16 +1705,16 @@ export default function AdminDashboardPage() {
       </div>
         </>
       ) : (
-        <div className="space-y-6">
-          <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+        <div className="space-y-5">
+          <div className="bg-white p-5 rounded-lg border border-zinc-200/90 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-zinc-100 pb-3">
               <div>
-                <h2 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-                  <Filter className="w-4 h-4 text-blue-600" />
-                  Financial & Performance Report Filter
+                <h2 className="text-sm font-semibold text-zinc-950 flex items-center gap-2">
+                  <Filter className="w-3.5 h-3.5 text-zinc-500" />
+                  Report Filters
                 </h2>
                 <p className="text-xs text-zinc-500 mt-0.5">
-                  Filter by month or custom dates, branch, and technician to audit service charges and wholesale spares margins.
+                  Filter by period, branch, and technician to audit revenue, credit, and spares margins.
                 </p>
               </div>
 
@@ -1543,16 +1723,16 @@ export default function AdminDashboardPage() {
                   type="button"
                   onClick={handleExportCSV}
                   disabled={!reportData || reportData.jobs.length === 0}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="px-3 h-8 bg-white hover:bg-zinc-50 text-zinc-800 border border-zinc-200 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5 text-zinc-500" />
                   <span>Export CSV</span>
                 </button>
                 <button
                   type="button"
                   onClick={fetchReport}
                   disabled={isLoadingReport}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  className="px-3 h-8 bg-zinc-900 hover:bg-zinc-800 text-white rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   <span>{isLoadingReport ? "Loading..." : "Apply Filter"}</span>
                 </button>
@@ -1679,64 +1859,76 @@ export default function AdminDashboardPage() {
 
           {!isLoadingReport && reportData && (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm">
-                  <span className="text-[11px] font-semibold text-zinc-500 block uppercase">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="bg-white p-4 rounded-lg border border-zinc-200/90">
+                  <span className="text-[10px] font-medium text-zinc-500 block uppercase tracking-wider">
                     Service Labor
                   </span>
-                  <span className="text-lg font-black text-zinc-900 block mt-1">
+                  <span className="text-lg font-semibold text-zinc-950 block mt-1 tabular-nums">
                     Rs {reportData.summary.totalServiceCharge.toLocaleString()}
                   </span>
-                  <span className="text-[10px] text-zinc-500 block mt-0.5">
-                    {reportData.summary.totalJobs} Cases ({reportData.summary.closedJobs} Closed)
+                  <span className="text-[11px] text-zinc-500 block mt-0.5 tabular-nums">
+                    {reportData.summary.totalJobs} cases ({reportData.summary.closedJobs} closed)
                   </span>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm">
-                  <span className="text-[11px] font-semibold text-zinc-500 block uppercase">
+                <div className="bg-white p-4 rounded-lg border border-zinc-200/90">
+                  <span className="text-[10px] font-medium text-zinc-500 block uppercase tracking-wider">
                     Spares Billed
                   </span>
-                  <span className="text-lg font-black text-blue-700 block mt-1">
+                  <span className="text-lg font-semibold text-zinc-950 block mt-1 tabular-nums">
                     Rs {reportData.summary.totalSparesBilled.toLocaleString()}
                   </span>
-                  <span className="text-[10px] text-zinc-500 block mt-0.5">
-                    Gross billed to customers
+                  <span className="text-[11px] text-zinc-500 block mt-0.5">
+                    Collected spares billed
                   </span>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm">
-                  <span className="text-[11px] font-semibold text-zinc-500 block uppercase">
-                    Spares Wholesale Cost
+                <div className="bg-white p-4 rounded-lg border border-zinc-200/90">
+                  <span className="text-[10px] font-medium text-zinc-500 block uppercase tracking-wider">
+                    Spares Cost
                   </span>
-                  <span className="text-lg font-black text-amber-700 block mt-1">
+                  <span className="text-lg font-semibold text-zinc-950 block mt-1 tabular-nums">
                     Rs {reportData.summary.totalSparesCost.toLocaleString()}
                   </span>
-                  <span className="text-[10px] text-zinc-500 block mt-0.5">
-                    Parts landing expense
+                  <span className="text-[11px] text-zinc-500 block mt-0.5">
+                    Wholesale landing cost
                   </span>
                 </div>
 
-                <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-200 shadow-sm">
-                  <span className="text-[11px] font-semibold text-emerald-800 block uppercase">
-                    Spares Net Margin
+                <div className="bg-white p-4 rounded-lg border border-zinc-200/90">
+                  <span className="text-[10px] font-medium text-zinc-500 block uppercase tracking-wider">
+                    Spares Margin
                   </span>
-                  <span className="text-lg font-black text-emerald-900 block mt-1">
+                  <span className="text-lg font-semibold text-emerald-700 block mt-1 tabular-nums">
                     Rs {reportData.summary.totalSparesMargin.toLocaleString()}
                   </span>
-                  <span className="text-[10px] text-emerald-700 block mt-0.5">
+                  <span className="text-[11px] text-zinc-500 block mt-0.5">
                     Parts gross profit
                   </span>
                 </div>
 
-                <div className="bg-purple-50 p-4 rounded-xl border border-purple-200 shadow-sm">
-                  <span className="text-[11px] font-semibold text-purple-800 block uppercase">
+                <div className="bg-white p-4 rounded-lg border border-zinc-200/90">
+                  <span className="text-[10px] font-medium text-orange-700 block uppercase tracking-wider">
+                    In Credit
+                  </span>
+                  <span className="text-lg font-semibold text-orange-700 block mt-1 tabular-nums">
+                    Rs {reportData.summary.totalCreditOutstanding.toLocaleString()}
+                  </span>
+                  <span className="text-[11px] text-zinc-500 block mt-0.5">
+                    Pending collection
+                  </span>
+                </div>
+
+                <div className="bg-zinc-950 p-4 rounded-lg border border-zinc-900 text-white">
+                  <span className="text-[10px] font-medium text-zinc-400 block uppercase tracking-wider">
                     Net Realized Revenue
                   </span>
-                  <span className="text-lg font-black text-purple-900 block mt-1">
+                  <span className="text-lg font-semibold text-white block mt-1 tabular-nums">
                     Rs {reportData.summary.totalNetRevenue.toLocaleString()}
                   </span>
-                  <span className="text-[10px] text-purple-700 block mt-0.5">
-                    Labor + Spares margin
+                  <span className="text-[11px] text-zinc-400 block mt-0.5">
+                    Collected labor + margin
                   </span>
                 </div>
               </div>
@@ -1758,6 +1950,7 @@ export default function AdminDashboardPage() {
                         <th className="py-2.5 px-3 font-bold text-right">Spares Cost</th>
                         <th className="py-2.5 px-3 font-bold text-right">Spares Margin</th>
                         <th className="py-2.5 px-3 font-bold text-right">Inter-Branch Fee</th>
+                        <th className="py-2.5 px-3 font-bold text-right text-orange-700">In Credit</th>
                         <th className="py-2.5 px-3 font-bold text-right">Net Revenue</th>
                       </tr>
                     </thead>
@@ -1786,6 +1979,9 @@ export default function AdminDashboardPage() {
                             {b.transferCredit - b.transferDebit >= 0 ? "+" : ""}
                             Rs {(b.transferCredit - b.transferDebit).toLocaleString()}
                           </td>
+                          <td className="py-2.5 px-3 text-right text-orange-700 font-bold">
+                            Rs {b.creditOutstanding.toLocaleString()}
+                          </td>
                           <td className="py-2.5 px-3 text-right font-black text-zinc-900">
                             Rs {b.netRevenue.toLocaleString()}
                           </td>
@@ -1811,6 +2007,9 @@ export default function AdminDashboardPage() {
                           Rs {reportData.summary.totalSparesMargin.toLocaleString()}
                         </td>
                         <td className="py-2.5 px-3 text-right text-purple-700">Rs 0</td>
+                        <td className="py-2.5 px-3 text-right text-orange-700 font-bold">
+                          Rs {reportData.summary.totalCreditOutstanding.toLocaleString()}
+                        </td>
                         <td className="py-2.5 px-3 text-right text-black font-black">
                           Rs {reportData.summary.totalNetRevenue.toLocaleString()}
                         </td>

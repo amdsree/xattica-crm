@@ -73,6 +73,7 @@ export async function GET(req: NextRequest) {
     let totalSparesBilled = 0;
     let totalSparesCost = 0;
     let totalInterBranchFees = 0;
+    let totalCreditOutstanding = 0;
 
     const branchMap = new Map<
       string,
@@ -88,6 +89,7 @@ export async function GET(req: NextRequest) {
         sparesMargin: number;
         transferCredit: number;
         transferDebit: number;
+        creditOutstanding: number;
         netRevenue: number;
       }
     >();
@@ -105,6 +107,7 @@ export async function GET(req: NextRequest) {
         sparesMargin: 0,
         transferCredit: 0,
         transferDebit: 0,
+        creditOutstanding: 0,
         netRevenue: 0,
       });
     }
@@ -140,30 +143,40 @@ export async function GET(req: NextRequest) {
       const isTransferred =
         Boolean(job.servicingBranchId) &&
         job.servicingBranchId !== job.originBranchId;
+      const isCredit = job.paymentStatus === "CREDIT";
+      const creditAmount = isCredit ? serviceCharge + sparesBilled : 0;
 
-      totalServiceCharge += serviceCharge;
-      totalSparesBilled += sparesBilled;
-      totalSparesCost += sparesCost;
-      if (isTransferred) {
-        totalInterBranchFees += interFee;
+      if (isCredit) {
+        totalCreditOutstanding += creditAmount;
+      } else {
+        totalServiceCharge += serviceCharge;
+        totalSparesBilled += sparesBilled;
+        totalSparesCost += sparesCost;
+        if (isTransferred) {
+          totalInterBranchFees += interFee;
+        }
       }
 
       const originEntry = branchMap.get(job.originBranchId);
       if (originEntry) {
         originEntry.totalJobs += 1;
         if (job.closedAt) originEntry.closedJobs += 1;
-        originEntry.serviceCharge += serviceCharge;
-        originEntry.sparesBilled += sparesBilled;
-        originEntry.sparesCost += sparesCost;
-        originEntry.sparesMargin += sparesMargin;
-        if (isTransferred) {
-          originEntry.transferDebit += interFee;
+        if (isCredit) {
+          originEntry.creditOutstanding += creditAmount;
+        } else {
+          originEntry.serviceCharge += serviceCharge;
+          originEntry.sparesBilled += sparesBilled;
+          originEntry.sparesCost += sparesCost;
+          originEntry.sparesMargin += sparesMargin;
+          if (isTransferred) {
+            originEntry.transferDebit += interFee;
+          }
+          originEntry.netRevenue +=
+            serviceCharge + sparesMargin - (isTransferred ? interFee : 0);
         }
-        originEntry.netRevenue +=
-          serviceCharge + sparesMargin - (isTransferred ? interFee : 0);
       }
 
-      if (isTransferred && job.servicingBranchId) {
+      if (!isCredit && isTransferred && job.servicingBranchId) {
         const servEntry = branchMap.get(job.servicingBranchId);
         if (servEntry) {
           servEntry.transferCredit += interFee;
@@ -196,10 +209,12 @@ export async function GET(req: NextRequest) {
 
       techEntry.totalJobs += 1;
       if (job.closedAt) techEntry.closedJobs += 1;
-      techEntry.serviceCharge += serviceCharge;
-      techEntry.sparesBilled += sparesBilled;
-      techEntry.sparesCost += sparesCost;
-      techEntry.netContribution += serviceCharge + sparesMargin;
+      if (!isCredit) {
+        techEntry.serviceCharge += serviceCharge;
+        techEntry.sparesBilled += sparesBilled;
+        techEntry.sparesCost += sparesCost;
+        techEntry.netContribution += serviceCharge + sparesMargin;
+      }
 
       return {
         id: job.id,
@@ -208,6 +223,8 @@ export async function GET(req: NextRequest) {
         closedAt: job.closedAt ? job.closedAt.toISOString() : null,
         status: job.status,
         paymentStatus: job.paymentStatus,
+        paymentMethod: job.paymentMethod || null,
+        creditDueDate: job.creditDueDate ? job.creditDueDate.toISOString() : null,
         originBranchName: job.originBranch.name,
         originBranchCode: job.originBranch.code,
         servicingBranchName: job.servicingBranch?.name || null,
@@ -242,6 +259,7 @@ export async function GET(req: NextRequest) {
         totalSparesCost: Math.round(totalSparesCost * 100) / 100,
         totalSparesMargin: Math.round(totalSparesMargin * 100) / 100,
         totalInterBranchFees: Math.round(totalInterBranchFees * 100) / 100,
+        totalCreditOutstanding: Math.round(totalCreditOutstanding * 100) / 100,
         totalNetRevenue: Math.round(totalNetRevenue * 100) / 100,
       },
       branchBreakup: Array.from(branchMap.values()).map((b) => ({
@@ -252,6 +270,7 @@ export async function GET(req: NextRequest) {
         sparesMargin: Math.round(b.sparesMargin * 100) / 100,
         transferCredit: Math.round(b.transferCredit * 100) / 100,
         transferDebit: Math.round(b.transferDebit * 100) / 100,
+        creditOutstanding: Math.round(b.creditOutstanding * 100) / 100,
         netRevenue: Math.round(b.netRevenue * 100) / 100,
       })),
       technicianBreakup: Array.from(techMap.values())
